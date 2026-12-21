@@ -4,7 +4,7 @@
  *
  * Ported from the BirdNET website (birdnet-team/birdnet-website, scripts/fetch-models.mjs
  * on the dev branch), reduced to what this app needs: BirdNET+ V3.0 and the BirdNET+
- * Geomodel, which detect the species, and the BirdBox Just-Bird model, which draws the
+ * Geomodel, which detect the species, and the BirdBox Just-Bird-N model, which draws the
  * boxes. BirdNET+ V3.0 is BirdNET Live's own build (BNL, birdnet-team/birdnet-live-app):
  * the same audio model, labels, common names and score multipliers as the app. The
  * geomodel is a release of its own repository (birdnet-team/geomodel).
@@ -27,6 +27,9 @@
  *                         audio to spectrogram frames, and frames to the boxes
  *                         of each 3 s window, which takes each window's noise
  *                         floor as an input (weights untouched)
+ *   birdbox/NOTICE.md, birdbox/LICENSE-APACHE-2.0, birdbox/MODIFICATIONS.txt
+ *                         BirdBox's licensing notice and the license of its weights,
+ *                         and what this script changes in the model
  *   sample/<file>.flac    the BirdNET website's sample soundscape (2 min, 32 kHz), for the
  *                         developer option that tests with an audio file
  *   manifest.json         sizes and SHA-256 of everything the app loads, and each
@@ -55,9 +58,10 @@ const LIVE_APP = { repo: 'birdnet-team/birdnet-live-app', commit: 'c61c2ba5036d7
 // BirdNET+ Geomodel: its release v4.0 (the tag's commit), the INT8 ONNX file: weights stored
 // as int8, computed in float32, within about 0.05 of the FP16 file at half its size
 const GEOMODEL = { repo: 'birdnet-team/geomodel', commit: 'f7b140f0b8cbb5effa3ef46af412348d9df43247', release: 'v4.0' };
-// BirdBox: its release v2.2.0. Just-Bird's weights are those of v2.1.0; its graph computes the
-// spectrogram in two stages of matrix products (BirdBox #83), about 15% faster per window.
-const BIRDBOX = { repo: 'birdnet-team/BirdBox', commit: '6a014745be9a5a8854c6de0ba3b82cd98833cec4', version: '2.2.0' };
+// BirdBox: its release v2.3.0, Just-Bird-N (a DEIM-D-FINE detector, Apache-2.0). The model is
+// the standalone graph of its docs demo, the same file as the release's
+// Just-Bird-N_standalone_fp16.onnx.
+const BIRDBOX = { repo: 'birdnet-team/BirdBox', commit: '97f2073b327485d36472dc7dc6f12f8ffa45b762', version: '2.3.0' };
 // BirdNET website: the commit that added its sample soundscape, BirdNET-Analyzer's example
 // recording (birdnet_analyzer/example/soundscape.wav) at 32 kHz
 const WEBSITE = { repo: 'birdnet-team/birdnet-website', commit: 'd70c211f91ba30b903d33466002fbacb78b181ec' };
@@ -76,7 +80,7 @@ const V3_BLACKLIST = 'BirdNET+_V3.0_Global_10K_FP16_BNL_ScoreBlacklist.json';
 const TAXONOMY = 'taxonomy.csv';   // BirdNET Live's taxonomy: the common names in other languages
 const GEO_MODEL = 'BirdNET+_Geomodel_V4.0_Global_17K_INT8.onnx';
 const GEO_LABELS = 'BirdNET+_Geomodel_V4.0_Global_17K_Labels.txt';
-const BIRDBOX_MODEL = 'Just-Bird_fp16.onnx';
+const BIRDBOX_MODEL = 'Just-Bird-N_fp16.onnx';
 const SAMPLE = 'BirdNET_soundscape_32kHz.flac';
 
 // Where a model comes from, for the settings' model list: repository, commit (or
@@ -97,7 +101,11 @@ const FILES = {
   geoModel: { url: asset(GEOMODEL, GEO_MODEL), name: GEO_MODEL, sha256: '2fb2e30c276dbc67015d1b89e2daf8726525a3bc834ee9d641650846e15b6641' },
   geoLabels: { url: asset(GEOMODEL, GEO_LABELS), name: GEO_LABELS, sha256: 'd29ac5169565bc26c89ec406bc969937622f0e41500ef9a40b959a1ec5e83615' },
   taxonomy: { url: raw(LIVE_APP, `assets/models/${TAXONOMY}`), name: TAXONOMY, sha256: '7616d9a810e27ea8969f1bc9a205fae0d63c0500640ef0f199ce809a4639e4d2' },
-  birdboxModel: { url: raw(BIRDBOX, `docs/models/${BIRDBOX_MODEL}`), name: BIRDBOX_MODEL, sha256: 'a74cee9f5c2cfb1f79e201df1bb669f544f5225a56f3d01448716fba7129e71f' },
+  birdboxModel: { url: raw(BIRDBOX, `docs/models/${BIRDBOX_MODEL}`), name: BIRDBOX_MODEL, sha256: 'a149ee0b571b0f7aa18f650aff316ef67512a08c27dd26d3a064c2663af99b20' },
+  // The BirdBox weights are Apache-2.0: its licensing notice (attribution included) and the
+  // license go with them, as on the BirdNET website
+  birdboxNotice: { url: raw(BIRDBOX, 'NOTICE.md'), name: 'BirdBox_NOTICE.md', sha256: '1c8497834be9e49d352d0916d5502f7e5ad6d9a6e9bfdf87303e367ea14b476a' },
+  birdboxLicense: { url: raw(BIRDBOX, 'LICENSE-APACHE-2.0'), name: 'BirdBox_LICENSE-APACHE-2.0', sha256: '7382b1cf711e7a7c7af9816e0e07b49b91e7149b7c6d347225f98800fcb1f1c2' },
   sample: { url: raw(WEBSITE, `public/audio/${SAMPLE}`), name: SAMPLE, sha256: '50c09b9e683cfdf81c40a522c3d86317419a714591f073d80c2101f390527526' },
 };
 
@@ -320,13 +328,20 @@ function modelMetadata(model) {
  * sorted frames of the floor window (TopK), and enters the image as the input of the
  * first Transpose after the TopK. The nodes only the floor needs go, and with them the
  * inputs only they read (sound). An Identity node gives the input its name, `floor`.
+ * Only the TopK before the network counts: a detection transformer (Just-Bird-N) has
+ * TopK nodes of its own, after its first Conv.
  *
  * @returns the function, cut; null if it has no single TopK leading to a Transpose
  */
 function floorCut(fn) {
   const consumers = new Map();
   for (const n of fn.nodes) for (const t of n.inputs) (consumers.get(t) || consumers.set(t, []).get(t)).push(n);
-  const topk = fn.nodes.filter(n => n.op === 'TopK');
+  const graph = { producers: new Map(fn.nodes.flatMap(n => n.outputs.map(o => [o, n]))) };
+  // The floor's TopK reads the spectrogram before the network. TopK nodes of the network
+  // itself (a DETR's query selection) come after its first Conv.
+  const network = new Set(['Conv', 'Loop']);
+  const topk = fn.nodes.filter(n => n.op === 'TopK'
+    && ![...ancestors(graph, n.inputs).nodes].some(a => network.has(a.op)));
   if (topk.length !== 1) return null;
   let cut = null;
   const seen = new Set(), queue = [topk[0]];
@@ -342,9 +357,8 @@ function floorCut(fn) {
     }
   }
   if (!cut) return null;
-  const graph = { producers: new Map(fn.nodes.flatMap(n => n.outputs.map(o => [o, n]))) };
   const { nodes, leaves } = ancestors(graph, fn.outputs, new Set([cut]));
-  if ([...nodes].some(n => n.op === 'TopK')) return null;   // the floor is still computed somewhere else
+  if (nodes.has(topk[0])) return null;   // the floor is still computed somewhere else
   const identity = Buffer.concat([lenField(1, Buffer.from('floor')), lenField(2, Buffer.from(cut)), lenField(4, Buffer.from('Identity'))]);
   return {
     ...fn,
@@ -528,6 +542,26 @@ async function main() {
   const birdboxName = BIRDBOX_MODEL.replace(/\.onnx$/, '');
   writeIfChanged(join(DIST, 'birdbox', `${birdboxName}.spectrogram.onnx`), stream.spectrogram);
   writeIfChanged(join(DIST, 'birdbox', `${birdboxName}.detect.onnx`), stream.detect);
+  // Its licensing notice and license, unchanged, and what this script changed (Apache-2.0, section 4)
+  writeIfChanged(join(DIST, 'birdbox', 'NOTICE.md'), readFileSync(paths.birdboxNotice));
+  writeIfChanged(join(DIST, 'birdbox', 'LICENSE-APACHE-2.0'), readFileSync(paths.birdboxLicense));
+  writeIfChanged(join(DIST, 'birdbox', 'MODIFICATIONS.txt'), [
+    'BirdBox Just-Bird-N: files in this folder',
+    '',
+    `${birdboxName}.spectrogram.onnx and ${birdboxName}.detect.onnx are MODIFIED versions of ${BIRDBOX_MODEL}`,
+    `of BirdBox ${BIRDBOX.version}, https://github.com/${BIRDBOX.repo}/tree/${BIRDBOX.commit}/docs/models`,
+    `(SHA-256 ${FILES.birdboxModel.sha256}).`,
+    '',
+    'Changes: the two streaming graphs stored in that model as ONNX functions (domain birdbox.stream)',
+    'are written out as models of their own; the detect graph takes each window\'s noise floor as an',
+    'input, and the nodes that computed the floor are removed. No weight is changed.',
+    '',
+    'License: the BirdBox model weights, these modified versions included, are licensed under the',
+    'Apache License 2.0 (LICENSE-APACHE-2.0). NOTICE.md says which license covers what.',
+    'The modified versions are made by scripts/fetch-models.mjs of BirdBox Live,',
+    'https://github.com/birdnet-team/BirdBox-Live',
+    '',
+  ].join('\n'));
 
   // --- Sample soundscape, unchanged ------------------------------------------
   writeIfChanged(join(DIST, 'sample', SAMPLE), readFileSync(paths.sample));
@@ -568,7 +602,7 @@ async function main() {
       sessionConfig: { 'session.disable_quant_qdq': '1' },
     },
     birdbox: {
-      name: 'BirdBox Just-Bird (FP16)',
+      name: 'BirdBox Just-Bird-N (FP16)',
       version: BIRDBOX.version,
       source: source(BIRDBOX, 'docs/models', BIRDBOX_MODEL, FILES.birdboxModel.sha256),
       sampleRate: 32000,
@@ -576,12 +610,14 @@ async function main() {
       spectrogram: entry(`birdbox/${birdboxName}.spectrogram.onnx`),
       classNames: { 0: 'bird' },
       merge: 'fusion',
-      defaultConf: 0.15,
+      defaultConf: 0.42,   // the model's own threshold (BirdBox 2.3.0)
       defaultPhraseGap: 0.05,
       clipSeconds: 3,
       clipHopSeconds: 1.5,
       floorWindowSeconds: floorWindow,
       frameOrigin,
+      license: 'Apache-2.0',
+      licenses: ['NOTICE.md', 'LICENSE-APACHE-2.0', 'MODIFICATIONS.txt'].map(name => entry(`birdbox/${name}`)),
     },
     sample: {
       name: 'BirdNET sample soundscape',
