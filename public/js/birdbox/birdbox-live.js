@@ -7,12 +7,12 @@
  *
  * - The microphone's audio is converted to 32 kHz as it arrives (resample.js: the
  *   app hands over the detection's, so it is converted once for both, as on the
- *   website) and BirdBox (Just-Bird) runs on it as a stream (birdbox-stream.js): each
+ *   website) and BirdBox (Just-Bird-N) runs on it as a stream (birdbox-stream.js): each
  *   3 s window is detected once, as soon as the audio reaches its end, and its boxes
  *   are final.
  * - The windows' boxes are fused as BirdBox's graph does (birdbox-fusion.js), at the
- *   confidence and phrase gap of the app's settings (by default the website's: 0.15
- *   and 0.05 s).
+ *   confidence and phrase gap of the app's settings (by default the website's: 0.42,
+ *   the model's own threshold, and 0.05 s).
  * - BirdNET V3.0 scores every box on its own audio: its time span (at least 1 s),
  *   with everything outside its frequency band, and the parts that smaller boxes
  *   inside it cover, replaced by background noise (region-cut.js).
@@ -36,7 +36,7 @@ import { catalog } from './species.js';
 import { getManifest } from './model-store.js';
 import { BoxColors } from './box-colors.js';
 
-const CONF = 0.15;            // BirdBox's confidence until the app sets it (setBoxes): the website's default
+const CONF = 0.42;            // BirdBox's confidence until the app sets it (setBoxes): the model's, the website's default
 const PHRASE_GAP = 0.05;      // seconds: BirdBox's phrase gap until the app sets it, the website's default
 const MIN_SCORE = 0.05;       // BirdNET V3.0 scores below this are not kept
 const CANDIDATES = 5;         // species a box offers, best first

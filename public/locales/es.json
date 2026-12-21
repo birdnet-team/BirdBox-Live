@@ -151,7 +151,7 @@
   "about_privacy_link": "Política de Privacidad y Aviso Legal",
   "about_github_title": "BirdBox Live en GitHub",
   "about_github_desc": "El código fuente de BirdBox Live está disponible en GitHub. ¡Siéntete libre de inspeccionar el código, reportar problemas o contribuir mejoras!",
-  "about_github_license": "El código de BirdBox Live está bajo la licencia MIT. Los modelos mantienen sus propias licencias: BirdNET+ V3.0 y el geomodelo la licencia Apache 2.0, con una política de uso aceptable, y BirdBox la AGPL-3.0, a la que está sujeta la aplicación en su conjunto. Detalles: <a href=\"https://github.com/birdnet-team/BirdBox-Live/blob/main/NOTICE.md\" target=\"_blank\" rel=\"noopener\">NOTICE.md</a>.",
+  "about_github_license": "El código de BirdBox Live está bajo la licencia MIT. Los modelos mantienen sus propias licencias: los tres la licencia Apache 2.0, BirdNET+ V3.0 y el geomodelo con una política de uso aceptable. Detalles: <a href=\"https://github.com/birdnet-team/BirdBox-Live/blob/main/NOTICE.md\" target=\"_blank\" rel=\"noopener\">NOTICE.md</a>.",
   "about_btn_repo": "Ver Repositorio",
   "about_related_title": "Proyectos relacionados",
   "about_related_live": "BirdNET Live, la app de BirdNET para Android, iOS y Windows, cuyos modelos y detección usa esta app:",

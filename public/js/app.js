@@ -272,7 +272,10 @@ if (!(inferenceRate >= 0.1 && inferenceRate <= 1)) inferenceRate = 1.0;
 let rumbleFilterFreq = store.getFloat("bn_rumble_freq", 200);
 let geoThreshold = store.getFloat("bn_v3_geo_threshold", 0.03);
 let birdboxEnabled = store.getBool("bn_birdbox_enabled", true); // BirdBox boxes on the spectrogram (on by default)
-let birdboxConf = store.getFloat("bn_birdbox_conf", 0.15);  // BirdBox box confidence
+// BirdBox box confidence. Just-Bird-N (BirdBox 2.3) has a key of its own: a threshold chosen
+// for the YOLO11 model before it (bn_birdbox_conf, 0.15 by default) is far too low for it.
+localStorage.removeItem("bn_birdbox_conf");
+let birdboxConf = store.getFloat("bn_birdbox_n_conf", 0.42);
 let birdboxGap = store.getFloat("bn_birdbox_gap", 0.05);    // BirdBox phrase gap, seconds
 
 /* ==========================================================================
@@ -342,7 +345,7 @@ const detector = () => (detectorConnected ? window.BirdNETDetector : null);
 /**
  * Connects the detection module once it has loaded. The Live page loads BirdNET V3.0
  * (about 65 MB, once; then from the cache), the geomodel (about 9 MB) and BirdBox
- * (about 19 MB), and can record once all three are there; Explore loads only the geomodel.
+ * (about 8 MB), and can record once all three are there; Explore loads only the geomodel.
  */
 function initDetector(isLive) {
   const connect = () => {
@@ -1073,7 +1076,7 @@ function initUIControls() {
 
   bindRange("birdboxConfRange", birdboxConf * 100, (v) => {
     birdboxConf = v / 100;
-    store.set("bn_birdbox_conf", birdboxConf);
+    store.set("bn_birdbox_n_conf", birdboxConf);
     birdBox()?.setBoxes(birdboxConf, birdboxGap);
   }, (v) => `${Math.round(v)}%`);
 
